@@ -101,6 +101,7 @@ FORWARD_SELECTOR = ".side-toolbar__action.forward"
 COMMENT_EDITOR_SELECTOR = (
     'bili-comments bili-comment-box bili-comment-rich-textarea .brt-editor[contenteditable="true"]'
 )
+_COMMENT_EDITOR_TIMEOUT_SECONDS = 8.0
 COMMENT_PUBLISH_SELECTOR = "bili-comments bili-comment-box button"
 COMMENT_REPOST_SELECTOR = 'bili-comments bili-comment-box bili-checkbox[value="sync"]'
 SHARE_SELECTOR = ".bili-dyn-share__wrap"
@@ -214,7 +215,7 @@ class DomUnofficialTransport:
         text = str(payload.get("commentText", "")).strip()
         if not text:
             return _failed("COMMENT_TEXT_EMPTY", "a deterministic comment is required")
-        editors = await self._wait_for_unique_candidates(page, COMMENT_EDITOR_SELECTOR)
+        editors = await self._wait_for_comment_editor(page)
         if len(editors) != 1:
             return _failed(
                 "COMMENT_EDITOR_NOT_UNIQUE", "exactly one visible comment editor is required"
@@ -445,17 +446,25 @@ class DomUnofficialTransport:
                         pass
         return False
 
+    async def _wait_for_comment_editor(self, page: Any) -> list[Any]:
+        # The main editor can render after the normal six-check window.
+        timeout = asyncio.timeout(_COMMENT_EDITOR_TIMEOUT_SECONDS)
+        try:
+            async with timeout:
+                while True:
+                    editors = await _visible_candidates(page, COMMENT_EDITOR_SELECTOR)
+                    if len(editors) == 1:
+                        return editors
+                    await asyncio.sleep(self.poll_interval_ms / 1000)
+        except TimeoutError:
+            if not timeout.expired():
+                raise
+            return []
+
     async def _wait_for_unique_candidates(
         self, page: Any, selector: str, *, text: str | None = None
     ) -> list[Any]:
-        """Allow asynchronously rendered duplicate controls to settle safely.
-
-        Bilibili can briefly keep both the normal and placeholder comment
-        editor in the DOM while the comment component hydrates.  We never
-        guess between two controls: we only continue once exactly one visible
-        candidate remains, otherwise the caller receives the original
-        non-unique terminal result.
-        """
+        """Use the short polling window for other asynchronously rendered controls."""
 
         return await wait_for_unique_candidates(
             page,

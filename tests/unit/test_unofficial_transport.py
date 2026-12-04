@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 
+from backend.activity_engine.unofficial import transport as unofficial_transport
 from backend.activity_engine.unofficial.actions import UnofficialAction, WriteOutcomeState
 from backend.activity_engine.unofficial.transport import (
     AUTHOR_PROFILE_SELECTOR,
@@ -156,6 +157,57 @@ class _ScopedDuplicateLikePage(_Page):
         if selector == LIKE_SELECTOR:
             return _LocatorSet([self.like, _Locator()])
         return super().locator(selector)
+
+
+@pytest.mark.asyncio
+async def test_comment_editor_appearing_after_six_checks_is_used_immediately():
+    class LateEditorPage(_Page):
+        editor_reads = 0
+
+        def locator(self, selector):
+            if selector == COMMENT_EDITOR_SELECTOR:
+                self.editor_reads += 1
+                if self.editor_reads <= 6:
+                    return _LocatorSet([])
+            return super().locator(selector)
+
+    page = LateEditorPage()
+    url = "https://www.bilibili.com/opus/123"
+    transport = DomUnofficialTransport(_Browser({url: page}), poll_interval_ms=1)
+    result = await transport.perform(
+        UnofficialAction.COMMENT, target_url=url, payload={"commentText": "测试"}
+    )
+
+    assert result.code == "COMMENT_SUBMIT_ACCEPTED"
+    assert page.editor_reads == 7
+    assert page.editor.filled == ["测试"]
+    assert page.comment_publish.clicks == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("n_visible", [0, 2])
+async def test_comment_editor_timeout_does_not_fill_or_publish(monkeypatch, n_visible):
+    monkeypatch.setattr(unofficial_transport, "_COMMENT_EDITOR_TIMEOUT_SECONDS", 0.03)
+
+    class AmbiguousEditorPage(_Page):
+        other_editor = _Locator()
+
+        def locator(self, selector):
+            if selector == COMMENT_EDITOR_SELECTOR:
+                return _LocatorSet([self.editor, self.other_editor][:n_visible])
+            return super().locator(selector)
+
+    page = AmbiguousEditorPage()
+    url = "https://www.bilibili.com/opus/123"
+    transport = DomUnofficialTransport(_Browser({url: page}), poll_interval_ms=5)
+    result = await transport.perform(
+        UnofficialAction.COMMENT, target_url=url, payload={"commentText": "测试"}
+    )
+
+    assert result.state is WriteOutcomeState.FAILED
+    assert result.code == "COMMENT_EDITOR_NOT_UNIQUE"
+    assert page.editor.filled == page.other_editor.filled == []
+    assert page.comment_publish.clicks == 0
 
 
 class _VisibleSecurityChallengePage(_Page):
