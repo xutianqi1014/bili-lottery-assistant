@@ -375,9 +375,7 @@ class OfficialParticipationExecutionService:
                     session.exec(select(RunItem).where(RunItem.run_id == run_id)).all()
                 )
                 stats = reconcile_run_item_stats(stats, items)
-                stats["requiresManualReview"] = any(
-                    row.state in {"blocked", "waiting_user"} for row in items
-                )
+                stats["requiresManualReview"] = stats["blockedActivities"] > 0
             run.stats_json = json.dumps(stats, ensure_ascii=False)
             session.add(run)
             session.commit()

@@ -2,7 +2,7 @@
 
 本项目是一个本机运行的 B 站互动抽奖助手，使用 HTML 控制台操作，浏览器端通过 Playwright 执行页面可见的读写动作。
 
-当前版本：`1.6.1`。修复非官方动态评论框加载较慢时提前暂停的问题。
+当前版本：`1.6.2`。优化任务调度、人工复核保护和运行状态统计。
 
 当前内置来源：
 
@@ -19,9 +19,9 @@
 
 ## 快速使用
 
-Windows 完整包：[`BiliLotteryAssistant-windows-x64-v1.6.1.zip`](https://github.com/xutianqi1014/bili-lottery-assistant/releases/download/v1.6.1/BiliLotteryAssistant-windows-x64-v1.6.1.zip)。完整解压后启动 `BiliLotteryAssistant.exe`，必须保留 `_internal` 目录。阶段 4～5 的实施和验证见 [实施记录](docs/阶段4-5实施与构建记录.md)。
+Windows 完整包：[`BiliLotteryAssistant-windows-x64-v1.6.2.zip`](https://github.com/xutianqi1014/bili-lottery-assistant/releases/download/v1.6.2/BiliLotteryAssistant-windows-x64-v1.6.2.zip)。完整解压后启动 `BiliLotteryAssistant.exe`，必须保留 `_internal` 目录。阶段 4～5 的实施和验证见 [实施记录](docs/阶段4-5实施与构建记录.md)。
 
-下载后请核对 SHA-256：`6884AE7B9B22A4A8C2A682E4E5F87B9F1A8A27FE83255456732EB4A0011DB48C`（63,787,210 字节，约 60.83 MiB）。目录版 EXE SHA-256：`EC754F629F15403A0D376FB1C6F1D7CEAFBE0433D2C11B855E8D671CA6D1FA1E`。
+下载后请核对 SHA-256：`9120C4ABD5D87CE9E7C2F9CED216C00EAC920EBDA015AFC75C88242D39D170A7`（63,786,160 字节，约 60.83 MiB）。目录版 EXE SHA-256：`C225B86958401C3312C32C6A90964A2A1DFCF7EC87228D79CAD60763CCBA6BEE`。
 
 程序会自动启动本地服务并打开：
 

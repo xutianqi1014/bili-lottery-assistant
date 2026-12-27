@@ -331,7 +331,7 @@ class UnofficialParticipationExecutionService:
                 state=state,
                 result=result,
             )
-            item_state = "completed" if state == "completed" else "waiting_user"
+            item_state = state if state in {"running", "completed"} else "waiting_user"
             self._save_record(run_id, activity_id, record, item_state=item_state)
             if result.state in {WriteOutcomeState.UNKNOWN, WriteOutcomeState.FAILED}:
                 self._record_problem(run, item, result)
@@ -511,17 +511,20 @@ class UnofficialParticipationExecutionService:
             stats["unofficialParticipationWrites"] = writes
             stats["unofficialParticipationLastResult"] = record.get("resultCode")
             item.state = item_state
-            item.platform_status = "participated" if item_state == "completed" else "manual_review"
+            if item_state == "completed":
+                item.platform_status = "participated"
+            elif item_state == "waiting_user":
+                item.platform_status = "manual_review"
             item.result_code = record.get("resultCode")
             item.result_message = record.get("resultMessage")
-            item.block_reason = None if item_state == "completed" else record.get("resultMessage")
+            item.block_reason = (
+                record.get("resultMessage") if item_state == "waiting_user" else None
+            )
             session.add(item)
             session.flush()
             items = list(session.exec(select(RunItem).where(RunItem.run_id == run_id)).all())
             stats = reconcile_run_item_stats(stats, items)
-            stats["requiresManualReview"] = any(
-                row.state in {"blocked", "waiting_user"} for row in items
-            )
+            stats["requiresManualReview"] = stats["blockedActivities"] > 0
             run.stats_json = json.dumps(stats, ensure_ascii=False)
             session.add(run)
             session.commit()

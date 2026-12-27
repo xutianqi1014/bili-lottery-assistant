@@ -125,32 +125,7 @@ async def restart_run(
     or skipped dynamics.
     """
 
-    state = get_state(request)
-    try:
-        current, _items = state.plan_service.get(run_id)
-        previous_state = current.state
-        state.execution_service.prepare_restart(run_id)
-        state.execution_service.queue(run_id, resume=True)
-        try:
-            state.jobs.submit(
-                f"run:{run_id}", lambda: state.execution_service.execute(run_id)
-            )
-        except RuntimeError as exc:
-            state.execution_service.rollback_queue(run_id, previous_state)
-            raise HTTPException(status_code=409, detail=str(exc)) from exc
-        await state.events.publish(
-            "run.restarted",
-            {
-                "runId": run_id,
-                "state": "queued",
-                "previousState": previous_state,
-            },
-        )
-        return _serialize_run_for_state(state, *state.plan_service.get_snapshot(run_id))
-    except ValueError as exc:
-        code = str(exc)
-        status_code = 404 if code == "RUN_NOT_FOUND" else 409
-        raise HTTPException(status_code=status_code, detail=code) from exc
+    return await _queue_execution(request, run_id, resume=True, restart=True)
 
 
 async def _queue_execution(
@@ -158,29 +133,39 @@ async def _queue_execution(
     run_id: int,
     *,
     resume: bool,
+    restart: bool = False,
 ) -> dict[str, Any]:
     state = get_state(request)
-    previous_state = "waiting_user" if resume else "confirmed_waiting_user"
-    if resume:
-        try:
-            current, _items = state.plan_service.get(run_id)
-            previous_state = current.state
-        except ValueError:
-            previous_state = "waiting_user"
-    try:
+    previous_state = "confirmed_waiting_user"
+    queued = False
+
+    def prepare() -> None:
+        nonlocal previous_state, queued
+        if restart:
+            previous_state = state.execution_service.prepare_restart(run_id).state
+        elif resume:
+            previous_state = state.plan_service.get(run_id)[0].state
         state.execution_service.queue(run_id, resume=resume)
+        queued = True
+
+    try:
         try:
             state.jobs.submit(
-                f"run:{run_id}", lambda: state.execution_service.execute(run_id)
+                f"run:{run_id}", lambda: state.execution_service.execute(run_id), prepare=prepare
             )
         except RuntimeError as exc:
-            state.execution_service.rollback_queue(run_id, previous_state)
+            if queued:
+                state.execution_service.rollback_queue(run_id, previous_state)
             raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if restart:
+            await state.events.publish(
+                "run.restarted",
+                {"runId": run_id, "state": "queued", "previousState": previous_state},
+            )
         return _serialize_run_for_state(state, *state.plan_service.get_snapshot(run_id))
     except ValueError as exc:
-        code = str(exc)
-        status_code = 404 if code == "RUN_NOT_FOUND" else 409
-        raise HTTPException(status_code=status_code, detail=code) from exc
+        status_code = 404 if str(exc) == "RUN_NOT_FOUND" else 409
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
 
 
 def _serialize_run(

@@ -12,19 +12,24 @@ class JobRunner:
 
     def can_submit(self, job_id: str) -> bool:
         active = self._active_job_id
-        if active is None:
-            return True
-        task = self._tasks.get(active)
+        task = self._tasks.get(active) if active is not None else None
         return task is None or task.done()
 
-    def submit(self, job_id: str, callback: Callable[[], Awaitable[None]]) -> None:
-        if job_id in self._tasks and not self._tasks[job_id].done():
-            raise RuntimeError("JOB_ALREADY_RUNNING")
-        active = self._active_job_id
-        if active is not None:
-            task = self._tasks.get(active)
-            if task is not None and not task.done() and active != job_id:
-                raise RuntimeError("JOB_SLOT_BUSY")
+    def submit(
+        self,
+        job_id: str,
+        callback: Callable[[], Awaitable[None]],
+        *,
+        prepare: Callable[[], None] | None = None,
+    ) -> None:
+        if not self.can_submit(job_id):
+            if self._active_job_id == job_id:
+                raise RuntimeError("JOB_ALREADY_RUNNING")
+            raise RuntimeError("JOB_SLOT_BUSY")
+        # No await between admission and registration: a busy slot cannot
+        # consume a manual restart or change persisted run state.
+        if prepare is not None:
+            prepare()
         task = asyncio.create_task(self._run(job_id, callback), name=f"job:{job_id}")
         self._tasks[job_id] = task
         self._active_job_id = job_id

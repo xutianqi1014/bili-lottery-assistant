@@ -16,6 +16,21 @@ from backend.jobs.runner import JobRunner
 from backend.use_cases.execution_plan import ExecutionPlanService, PlanRequest
 
 
+@pytest.mark.asyncio
+async def test_busy_slot_rejects_before_preparing_restart():
+    runner = JobRunner(EventHub())
+    gate = asyncio.Event()
+    prepared = []
+    runner.submit("run:1", gate.wait)
+    try:
+        for job, error in (("run:1", "JOB_ALREADY_RUNNING"), ("run:2", "JOB_SLOT_BUSY")):
+            with pytest.raises(RuntimeError, match=error):
+                runner.submit(job, gate.wait, prepare=lambda: prepared.append(job))
+        assert prepared == []
+    finally:
+        await runner.shutdown()
+
+
 def seed(session):
     profile = seed_default_profile(session)
     discovery = discoveries.create_discovery(session, profile.id, 5)

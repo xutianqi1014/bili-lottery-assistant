@@ -168,16 +168,8 @@ class RunExecutionStore:
                 # action.
                 _clear_restartable_unofficial_write(stats, item.activity_id)
 
-            # The explicit restart clears the item-level manual-review gate;
-            # queue() will still fail closed if a different blocked item is
-            # present or if the run state changed concurrently.
-            refreshed_items = list(
-                session.exec(select(RunItem).where(RunItem.run_id == run_id)).all()
-            )
-            stats = reconcile_run_item_stats(stats, refreshed_items)
-            stats["requiresManualReview"] = any(
-                row.state in {"blocked", "waiting_user"} for row in refreshed_items
-            )
+            stats = reconcile_run_item_stats(stats, items)
+            stats["requiresManualReview"] = stats["blockedActivities"] > 0
             try:
                 restart_count = int(stats.get("restartCount", 0) or 0)
             except (TypeError, ValueError):
@@ -448,10 +440,13 @@ def _clear_restartable_unofficial_write(stats: dict[str, Any], activity_id: int)
     record_state = record.get("state")
     result_state = record.get("resultState")
     if record_state == "blocked_failed" and result_state == "failed":
-        if any(
-            not isinstance(action, dict)
-            or action.get("state") in {"confirmed", "in_progress", "unknown"}
-            for action in checkpoints
+        if checkpoint.get("status") != "blocked_failed":
+            return
+        if any(not isinstance(action, dict) for action in checkpoints):
+            return
+        states = [action.get("state") for action in checkpoints]
+        if states.count("failed") != 1 or any(
+            state not in ("pending", "failed") for state in states
         ):
             return
     elif record_state == "blocked_unknown" and result_state == "unknown":

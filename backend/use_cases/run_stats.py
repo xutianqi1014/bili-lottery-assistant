@@ -22,21 +22,22 @@ def reconcile_run_item_stats(
     states so completed and historical runs cannot expose stale skip/block totals.
     """
 
-    rows = list(items)
-    reconciled = dict(stats)
-    reconciled["totalActivities"] = len(rows)
-    reconciled["skippedActivities"] = sum(row.state == "skipped" for row in rows)
-    reconciled["blockedActivities"] = sum(row.state in _BLOCKED_STATES for row in rows)
-    reconciled["waitingUserActivities"] = sum(
-        row.state == "waiting_user" for row in rows
-    )
-    reconciled["terminalActivities"] = sum(
-        row.state in _TERMINAL_STATES for row in rows
-    )
-    reconciled["runtimeInspectedActivities"] = sum(
-        row.runtime_inspected_at is not None for row in rows
-    )
-    reconciled["runtimeUncheckedActivities"] = sum(
-        row.runtime_inspected_at is None for row in rows
-    )
-    return reconciled
+    total = skipped = blocked = waiting = terminal = inspected = 0
+    for row in items:
+        total += 1
+        skipped += row.state == "skipped"
+        blocked += row.state in _BLOCKED_STATES
+        waiting += row.state == "waiting_user"
+        terminal += row.state in _TERMINAL_STATES
+        inspected += row.runtime_inspected_at is not None
+
+    return {
+        **stats,
+        "totalActivities": total,
+        "skippedActivities": skipped,
+        "blockedActivities": blocked,
+        "waitingUserActivities": waiting,
+        "terminalActivities": terminal,
+        "runtimeInspectedActivities": inspected,
+        "runtimeUncheckedActivities": total - inspected,
+    }
