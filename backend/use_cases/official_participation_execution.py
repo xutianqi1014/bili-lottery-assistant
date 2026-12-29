@@ -119,7 +119,9 @@ class OfficialParticipationExecutionService:
             result = await executor.execute(
                 ledger,
                 target_url=item.canonical_url,
-                payload={"activityId": activity_id, "dynamicId": item.dynamic_id},
+                payload={
+                    "activityId": activity_id, "dynamicId": item.dynamic_id, "mode": item.mode,
+                },
             )
         except Exception as exc:  # noqa: BLE001 - persist a terminal safe state
             result = OfficialParticipationWriteResult(

@@ -1,16 +1,16 @@
 ; Inno Setup starting point. Build only after a clean-machine test of dist/BiliLotteryAssistant.
 [Setup]
 AppName=BiliLotteryAssistant
-AppVersion=1.6.2
+AppVersion=1.6.3
 DefaultDirName={autopf}\BiliLotteryAssistant
 DefaultGroupName=BiliLotteryAssistant
 OutputDir=output
-OutputBaseFilename=BiliLotteryAssistant-Setup-1.6.2
+OutputBaseFilename=BiliLotteryAssistant-Setup-1.6.3
 Compression=lzma
 SolidCompression=yes
 
 [Files]
-Source: "..\..\dist\v1.6.2\BiliLotteryAssistant\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+Source: "..\..\dist\v1.6.3\BiliLotteryAssistant\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 
 [Icons]
 Name: "{group}\BiliLotteryAssistant"; Filename: "{app}\BiliLotteryAssistant.exe"

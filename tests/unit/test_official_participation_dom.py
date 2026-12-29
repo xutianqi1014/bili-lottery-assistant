@@ -417,6 +417,34 @@ async def test_dom_transport_marks_expired_panel_without_click() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("delay", [7, 99])
+async def test_reservation_waits_without_falling_back_to_lottery(delay):
+    class LateCard(_ReservationPage):
+        reads = 0
+
+        def locator(self, selector):
+            if selector == ".bili-dyn-card-reserve__card button":
+                self.reads += 1
+                if self.reads <= delay:
+                    return _Controls([])
+                self.body.text = "预约有奖"
+            return super().locator(selector)
+
+    page = LateCard()
+    page.body.text = ""
+    result = await DomOfficialParticipationTransport(_ReservationBrowser(page)).perform(
+        target_url="https://www.bilibili.com/opus/1287134753020968961",
+        payload={"mode": "reservation"},
+    )
+    if delay == 7:
+        assert result.code == "RESERVATION_CONFIRMED"
+        assert page.button.clicks == 1
+    else:
+        assert result.code == "RESERVATION_CONTROL_NOT_FOUND"
+        assert page.button.clicks == 0
+
+
+@pytest.mark.asyncio
 async def test_dom_transport_confirms_reservation_and_does_not_open_lottery_panel():
     page = _ReservationPage()
     result = await DomOfficialParticipationTransport(_ReservationBrowser(page)).perform(

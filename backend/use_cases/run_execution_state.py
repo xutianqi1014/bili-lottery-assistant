@@ -146,6 +146,23 @@ class RunExecutionStore:
             stats = _load_json_object(run.stats_json)
             if unresolved:
                 item = unresolved[0]
+                # Only these reservation lookup failures precede every click.
+                writes = stats.get("officialParticipationWrites")
+                key = str(item.activity_id)
+                if item.mode == "reservation" and isinstance(writes, dict):
+                    match writes.get(key):
+                        case {
+                            "state": "blocked_failed", "resultState": "failed",
+                            "resultCode": code,
+                            "checkpoint": {"status": "blocked_failed", "checkpoint": {
+                                "state": "failed", "resultCode": reason,
+                            }},
+                        } if code == reason and code in (
+                            "OFFICIAL_LOTTERY_ENTRY_NOT_FOUND", "RESERVATION_CONTROL_NOT_FOUND",
+                        ):
+                            writes.pop(key)
+                            if stats.get("officialParticipationLastResult") == code:
+                                stats.pop("officialParticipationLastResult")
                 # Keep the discovery-time section hint available after a
                 # manual repair.  Runtime mode may have been overwritten by
                 # the failed inspection, so it cannot be used as the hint.

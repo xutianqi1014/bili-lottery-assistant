@@ -17,6 +17,7 @@ from backend.activity_engine.shared.author_follow import (
     AuthorFollowState,
     ensure_author_follow,
 )
+from backend.activity_engine.shared.dom_read import browser_wait, poll_read
 
 from .activity_like_marker import (
     ActivityLikeMarkerState,
@@ -89,7 +90,7 @@ class DomOfficialParticipationTransport:
         target_url: str,
         payload: Mapping[str, object],
     ) -> OfficialParticipationWriteResult:
-        del payload
+        reservation_expected = payload.get("mode") == "reservation"
         validate_official_participation_target(target_url)
         try:
             page = await self.browser.open(target_url)
@@ -116,10 +117,20 @@ class DomOfficialParticipationTransport:
                     like_marker.code,
                     like_marker.message,
                 )
-            reservation_controls, reservation_labels = await _read_reservation_controls(
+            reservation_controls, reservation_labels = await poll_read(
                 page,
-                self.timeout_ms,
+                lambda: _read_reservation_controls(page, self.timeout_ms),
+                lambda result: len(result[1]) == 1,
+                poll_attempts=17 if reservation_expected else 1,
+                poll_interval_ms=_POLL_INTERVAL_MS,
+                wait=browser_wait,
             )
+            if reservation_expected and len(reservation_labels) != 1:
+                return _failed(
+                    "RESERVATION_CONTROL_AMBIGUOUS" if reservation_labels
+                    else "RESERVATION_CONTROL_NOT_FOUND",
+                    "预约动态未找到唯一可见的预约控件，请检查预约卡片。",
+                )
             if reservation_labels:
                 return await _perform_reservation(
                     self.browser,
